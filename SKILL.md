@@ -11,8 +11,8 @@ faces that react (brows jump, eyes dart, mouths drop), then a punch line, a beat
 
 Everything is built in code in real Blender (Eevee) on the user's computer: the characters, the village, the faces,
 the camera, the lip sync. No video model, no image generator, no paid kit, no downloaded game assets. A 35 s short
-renders in 12 to 16 minutes at 1080x1920 on an M2 Pro Mac mini (0.86 to 1.1 s a frame, more characters and effects
-cost more; measured: `references/lessons.md`). A whole short took 39 minutes from the first message to the final mp4.
+renders in about 28 minutes at 1080x1920 on an M2 Pro Mac mini (2.1 s a frame with the ray traced look, more
+characters and effects cost more; measured: `references/lessons.md`). A whole short took 39 minutes from the first message to the final mp4.
 
 Who does what: **you (Claude) run the pipeline; the user decides.** Never skip a gate. At each gate show the result,
 ask one clear question, and wait. If the user says "do it all", merge the gates, but still record what each gate
@@ -31,7 +31,7 @@ time, and say what you are about to install or run before you do.
 4. Voices    one voice per character, estimate first, then generate        gate: user OKs voices and cost
 5. World     world.json (+ extra.py for custom props), 3 or 4 stills       gate: user OKs the look
 6. Shots     shots.json, one still per shot on a contact sheet            gate: user OKs the cut
-7. Render    start it in the background right after the shots OK (12 to 16 min)
+7. Render    start it in the background right after the shots OK (about 30 min)
 8. Sound     while it renders: synthesized music, birds, steps, bonks     gate: user OKs or brings their own music
    Finish    captions, sting, phone copy, flicker check
 9. Package   title, description, hashtags, pinned comment                 gate: user uploads it themselves
@@ -130,8 +130,10 @@ Show the turnaround and the face sheet, ask.
 `world.json` builds the village from blocks (all textures painted by code, 16 px a block, Closest filtering):
 `ground` radius, `hills`, `paths` [[x0, y0, x1, y1]], `houses` [{at, w, d, h, door, roof, wall}], `trees` [[x, y]],
 `stall` {at, w, awning}, `fences` [[x0, y0, x1, y1]] (posts and rails along a line, low enough to talk over),
-`lanterns` [[x, y]], `hay` [[x, y, z]], `blocks` [[x, y, z, type]] (any single block), `scatter` {grass, flowers,
-clear: [[x0, y0, x1, y1]]} (keep the acting area clear), `clouds`, `sun` {az, el, energy, fill},
+`lanterns` [[x, y]], `torches` [[x, y, z, face]] (a glowing torch on the wall block at x, y, z, sticking out to S N W
+or E), `plants` [[x, y, kind]] (poppy, dandelion or tallgrass placed by hand: dress the ground near the cameras),
+`hay` [[x, y, z]], `blocks` [[x, y, z, type]] (any single block), `scatter` {grass, flowers,
+clear: [[x0, y0, x1, y1]]} (keep the acting area clear), `clouds` (how cloudy the blocky cloud layer is, 0 to 40), `sun` {az, el, energy, fill},
 `props` [{name, item or sprite, px, at, rot, until}]. Block types: grass, dirt, path, planks, dark_planks, log,
 cobble, stone_bricks, leaves, hay, glass, farmland, wool_red, wool_white, wool_yellow, wool_blue (`BLOCKS` in cc.py); roof and wall take the same.
 Items: emerald, rod, shovel, apple, bread, ball, sword, or an inline pixel sprite
@@ -163,7 +165,7 @@ character, `.hold(cue, item, hand, until)`).
 `shots.json` has two lists. Every time is a cue: seconds (`12.4`), or a spoken word `"5:five"` (line 5, the word
 "five"), with an offset `"5:five-0.1"`.
 
-- `"shots"`: one per cut. `kind` is `ecu` (eyes and nose), `cu` (face), `mcu` (head and chest), `ms`, `wide`,
+- `"shots"`: one per cut. `kind` is `ecu` (the whole face), `cu` (head and collar), `mcu` (head and chest), `ms`, `wide`,
   `low`, `high`, `ots` (over `over`'s shoulder onto `who`) or `two` (`who` and `and` together). `ang` = degrees
   around the subject (0 = in front), `dist`, `up`, `drop`, `lens`, `fstop`, `push` (how much closer by the end),
   `shake` (handheld 0 to 1), `focus` (who is sharp), `yaw` (turns a two-shot). Cut on the word, 1 to 1.5 s a shot,
@@ -178,7 +180,9 @@ Lip sync is automatic from the loudness of each line. Blinks, breathing and sway
 in cast.json turns blinks off).
 
 `ang` is measured from where the subject faces at the start of the shot, so it is easy to put the lens behind
-someone else: check who stands on that side. Two traps from the test runs: an `ots` over a much taller character
+someone else: check who stands on that side. The shot sizes use long lenses (55 to 60 mm), so the camera stands
+3 to 4 m from a close-up: in a tight set (a kid in front of a counter) give `dist` in metres and a shorter `lens`
+(for example `"dist": 1.6, "lens": 40`) instead of moving the camera into a wall. Two traps from the test runs: an `ots` over a much taller character
 onto a kid shows only the adult's nose (use a `low` or a `cu` on the kid instead), and cues on neighbouring words
 ("watch" / "this") make shots of 0.2 s.
 
@@ -192,8 +196,8 @@ the wrong hand, a face lit from behind. Then show the sheets, ask.
 
 ## Step 7. Render (start it as soon as the shots are OK)
 
-`bash render.sh` in the background (1080x1920, 16 samples; `bash render.sh 200 16` for 2160x3840): 0.86 to 1.1 s a
-frame on an M2 Pro, 12 to 16 minutes for 35 s. Time goes into `out/render-times.txt`. The render does not need the
+`bash render.sh` in the background (1080x1920, 32 samples; `bash render.sh 200 32` for 2160x3840): about 2.1 s a
+frame on an M2 Pro, about 28 minutes for 35 s. Time goes into `out/render-times.txt`. The render does not need the
 sound, so do the sound gate while it runs.
 
 ## Step 8. Sound (gate, while the render runs)
@@ -208,7 +212,9 @@ about 4 s on its own and 45 s while the render uses the CPU.
 
 1. `./py finish.py` burns the captions (2 to 4 words, Pixelify Sans, colour per speaker from project.json
    "captions", dark outline and shadow, centred low-middle, a small pop), adds the logo sting and the mix, and writes
-   `out/final.mp4` and `out/phone.mp4`.
+   `out/final.mp4` and `out/phone.mp4`. It also grades every frame to the reference look (deeper blacks, a
+   touch more white, skin toward peach, a little less saturation elsewhere); `"grade": false` in project.json turns
+   it off, `"grade": {"black": [.12, .07], "white": [.70, .75], "skin": 1, "sat": .84}` tunes it.
 2. `./py flicker.py out/final.mp4` and look at the stills it flags. Watch the phone copy before calling it done.
 
 ## Step 9. Package (gate)

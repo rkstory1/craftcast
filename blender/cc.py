@@ -345,7 +345,24 @@ def cuboid(name, size_px, m_per_px, painter, parent=None, loc=(0, 0, 0), anchor=
         fw, fh = dims[f]; u0, u1 = i * T / (6 * T), (i * T + fw) / (6 * T); v1, v0 = 1.0, 1 - fh / T
         b = len(verts); verts += q[f]; faces.append((b, b + 1, b + 2, b + 3))
         uvs += [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
-    return mesh_object(name, verts, faces, uvs, [mat], [0] * 6, parent, loc)
+    ob = mesh_object(name, verts, faces, uvs, [mat], [0] * 6, parent, loc)
+    bevel(ob, min(BEVEL * s, .3 * min(w, d, h) * s) if BEVEL else 0)
+    return ob
+
+
+BEVEL = 0.3       # rounded edges, in texture pixels of the part (0 = sharp cubes)
+
+
+def bevel(ob, width, segments=3):
+    """weld the box's corners, round its edges and keep the flat faces flat (hardened normals): the highlight line
+    along every edge is the strongest 'premium 3D' cue of the genre"""
+    if width <= 0: return ob
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(ob.data); bm.free()
+    for p in ob.data.polygons: p.use_smooth = True
+    m = ob.modifiers.new('bevel', 'BEVEL'); m.width = width; m.segments = segments; m.limit_method = 'NONE'
+    m.use_clamp_overlap = True; m.harden_normals = True; m.miter_outer = 'MITER_ARC'
+    return ob
 
 
 def box(name, size, col, parent=None, loc=(0, 0, 0), anchor=(0.5, 0.5, 0.5), rough=.6, emit=0.0, mat=None):
@@ -361,8 +378,8 @@ def box(name, size, col, parent=None, loc=(0, 0, 0), anchor=(0.5, 0.5, 0.5), rou
 
 # ================================================================ characters
 DEFAULT = {
-    'skin': '#c98e64', 'skin_dark': '#b07650', 'nose': '#b8784e', 'robe': '#7a5641', 'robe_dark': '#5e402f',
-    'belt': '#3e2a1e', 'legs': '#4a3a30', 'brow': '#3b2416', 'eye': '#18b52a', 'apron': None, 'hat': None,
+    'skin': '#e8955c', 'skin_dark': '#d9864e', 'nose': '#c96f34', 'robe': '#7a5641', 'robe_dark': '#5e402f',
+    'belt': '#3e2a1e', 'legs': '#4a3a30', 'brow': '#4a2a14', 'eye': '#0c9a1a', 'apron': None, 'hat': None,
     'hat_col': '#2f7f86', 'hat_band': '#5a3a22', 'kid': False, 'nose_len': 1.0, 'scale': 1.0,
 }
 
@@ -425,9 +442,9 @@ class Char:
             return t
 
         def head(face, w, h):
-            t = noise_tile(sp['skin'], w, h, .035, name + 'head' + face)
+            t = noise_tile(sp['skin'], w, h, .018, name + 'head' + face)
             if face in ('front',):
-                t[6:, :] = noise_tile(sp['skin_dark'], w, h - 6, .03, name + 'jaw')    # darker around the mouth
+                t[6:, :] = noise_tile(sp['skin_dark'], w, h - 6, .016, name + 'jaw')   # a shade darker around the mouth
             if face in ('left', 'right'): t[6:, :] *= .96
             if face == 'top': t *= 1.03
             if sp['hat'] == 'hood':
@@ -481,17 +498,17 @@ class Char:
         self.eyes, self.irises, self.lids = [], [], []
         for i, x in enumerate((-1.75, 1.75)):
             e = empty(f'{n}.eye{i}', self.head, (x * hs, y, 5.55 * hs))
-            box(f'{n}.white{i}', (2.1 * hs, .002, 1.45 * hs), '#f4f1ea', e, (0, -k, 0), rough=.35)
+            box(f'{n}.white{i}', (2.1 * hs, .002, 1.45 * hs), '#f4ead6', e, (0, -k, 0), rough=.35, emit=.4)
             ir = empty(f'{n}.irisP{i}', e, (0, 0, 0))
-            box(f'{n}.iris{i}', (1.0 * hs, .002, 1.3 * hs), sp['eye'], ir, (0.28 * hs * (1 if x < 0 else -1), -2 * k, 0), rough=.3)
-            box(f'{n}.glint{i}', (.28 * hs, .002, .28 * hs), '#ffffff', ir, (0.28 * hs * (1 if x < 0 else -1) + .2 * hs, -2.6 * k, .28 * hs), rough=.2, emit=.4)
+            box(f'{n}.iris{i}', (1.1 * hs, .002, 1.3 * hs), sp['eye'], ir, (0.3 * hs * (1 if x < 0 else -1), -2 * k, -.04 * hs), rough=.3, emit=.15)
             lid = empty(f'{n}.lidP{i}', e, (0, -3.3 * k, .76 * hs))
-            box(f'{n}.lid{i}', (2.3 * hs, .002, 1.55 * hs), sp['skin'], lid, (0, 0, 0), anchor=(.5, .5, 1), rough=.7)
+            lc = '#%02x%02x%02x' % tuple(int(v * 255 * .9) for v in hexc(sp['skin']))     # a shade darker, like a lid
+            box(f'{n}.lid{i}', (2.3 * hs, .002, 1.55 * hs), lc, lid, (0, 0, 0), anchor=(.5, .5, 1), rough=.7)
             self.eyes.append(e); self.irises.append(ir); self.lids.append(lid)
         self.brows = []
         for i, x in enumerate((-1.75, 1.75)):
             b = empty(f'{n}.browP{i}', self.head, (x * hs, y, 7.35 * hs))
-            box(f'{n}.brow{i}', (3.6 * hs, .5 * hs, .95 * hs), sp['brow'], b, (0, -.25 * hs, 0), rough=.8)
+            box(f'{n}.brow{i}', (3.6 * hs, .45 * hs, .78 * hs), sp['brow'], b, (0, -.22 * hs, 0), rough=.7)
             self.brows.append(b)
         L = sp['nose_len']
         cuboid(n + '.nose', (2, 2, 4), hs, lambda f, w, h: noise_tile(sp['nose'], w, h, .04, n + 'nose' + f) * (1.0 if f in ('front', 'top') else .93),
@@ -606,19 +623,26 @@ class Char:
             i = int(t * fps); blink[i:i + 2] = 1; blink[i + 2:i + 3] = .5; t += r.uniform(2.2, 4.2)
         talk = self.talk if self.talk is not None else np.zeros(n)
         talk_s = np.convolve(talk, [.25, .5, .25], 'same')
+        # while talking: the head bobs on the syllables, tilts and turns a little, the body sways (a new lean each line)
+        win = max(int(fps * .45), 1); talk_l = np.convolve(talk, np.ones(win) / win, 'same'); talk_l = np.clip(talk_l * 1.6, 0, 1)
+        ph = r.random() * 6
+        t_tilt = talk_l * (5.0 * np.sin(T * 1.6 + ph) + 2.0 * np.sin(T * 3.7 + ph * 2))
+        t_turn = talk_l * 4.0 * np.sin(T * 1.1 + ph * 3)
+        t_bob = talk_l * 3.0 * np.abs(np.sin(T * 6.5 + ph))
+        t_sway = talk_l * 2.5 * np.sin(T * 1.3 + ph)
         # walk: legs swing by distance travelled
         dist = np.concatenate([[0], np.cumsum(np.hypot(np.diff(V['x']), np.diff(V['y'])))])
         stride = np.sin(dist / (0.55 * self.bs / PXM) * math.pi) * 32 * np.clip(V['walk'], 0, 1)
         bob = np.abs(np.sin(dist / (0.55 * self.bs / PXM) * math.pi)) * .04 * np.clip(V['walk'], 0, 1) * self.bs / PXM
         rt = self.root
         bake(rt, 'location', V['x'], 0); bake(rt, 'location', V['y'], 1); bake(rt, 'location', V['z'] + bob, 2)
-        bake(rt, 'rotation_euler', np.radians(V['rz']), 2)
-        bake(self.body, 'rotation_euler', np.radians(V['lean']), 0)
+        bake(rt, 'rotation_euler', np.radians(V['rz'] + t_sway), 2)
+        bake(self.body, 'rotation_euler', np.radians(V['lean'] + t_bob * .3), 0)
         sq = V['squash'] * breathe
         bake(self.body, 'scale', sq, 2); bake(self.body, 'scale', 1 / np.sqrt(np.maximum(sq, .2)), 0); bake(self.body, 'scale', 1 / np.sqrt(np.maximum(sq, .2)), 1)
-        bake(self.head, 'rotation_euler', np.radians(V['hnod'] + talk_s * 3.5), 0)
-        bake(self.head, 'rotation_euler', np.radians(V['htilt'] + sway * .6), 1)
-        bake(self.head, 'rotation_euler', np.radians(V['ht'] + sway), 2)
+        bake(self.head, 'rotation_euler', np.radians(V['hnod'] + talk_s * 3.5 + t_bob), 0)
+        bake(self.head, 'rotation_euler', np.radians(V['htilt'] + sway * .6 + t_tilt), 1)
+        bake(self.head, 'rotation_euler', np.radians(V['ht'] + sway + t_turn), 2)
         hs = self.hs
         for i, b in enumerate(self.brows):
             sgn = 1 if i == 0 else -1     # brow 0 is on -X (the character's right)
@@ -812,10 +836,10 @@ class World:
                 if self.cells.get((cx, cy, -1)) != 'grass' or (cx, cy, 0) in self.cells or avoid(x, y): continue
                 self.deco.append((kind, x, y, 0)); k += 1
 
-    def clouds(self, n=16, z=34):
-        r = self.r
-        for i in range(n):
-            self.deco.append(('cloud', r.uniform(-90, 90), r.uniform(-90, 90), z + r.uniform(-3, 4), r.randint(6, 18), r.randint(4, 10)))
+    def clouds(self, n=16, z=42):
+        """a layer of flat blocky cloud slabs (cells of 4 m, 1.6 m thick), shaded a little underneath. n = how cloudy
+        (16 is a fair day, 0 = clear sky)"""
+        if n > 0: self.deco.append(('cloudlayer', self.r.randint(0, 9999), z, min(n / 40, .6)))
 
     # ------------------------------------------------------------ build
     def build(self):
@@ -854,6 +878,8 @@ class World:
             if k in ('tallgrass', 'poppy', 'dandelion'): _plant(k, d[1], d[2], r)
             elif k == 'lantern': _lantern(d[1], d[2], d[3])
             elif k == 'awning': _awning(*d[1:])
+            elif k == 'cloudlayer': _cloud_layer(*d[1:])
+            elif k == 'torch': _torch(*d[1:])
             elif k == 'cloud':
                 _, x, y, z, a, b = d
                 cl = box(f'cloud{len(bpy.data.objects)}', (a, b, 1.2), '#ffffff', None, (x, y, z), rough=1, emit=.9)
@@ -891,6 +917,48 @@ def _plant(kind, x, y, r):
         faces.append((b, b + 1, b + 2, b + 3)); uvs += [(0, 0), (1, 0), (1, 1), (0, 1)]
     ob = mesh_object(f'{kind}{len(bpy.data.objects)}', verts, faces, uvs, [m], [0, 0], None, (x, y, 0))
     ob.visible_shadow = kind != 'tallgrass'
+
+
+def _cloud_layer(seed, z, cover, cell=4.0, N=110):
+    rng = np.random.default_rng(seed)
+    def noise(k):
+        g = rng.random((k + 1, k + 1)); xs = np.linspace(0, k, N)
+        i = np.minimum(xs.astype(int), k - 1); f = xs - i; f = f * f * (3 - 2 * f)
+        a = g[i][:, i] * (1 - f)[None, :] + g[i][:, i + 1] * f[None, :]
+        b = g[i + 1][:, i] * (1 - f)[None, :] + g[i + 1][:, i + 1] * f[None, :]
+        return a * (1 - f)[:, None] + b * f[:, None]
+    v = noise(9) * .65 + noise(26) * .35
+    on = v > np.quantile(v, 1 - cover)
+    x0 = -N * cell / 2; th = 1.6
+    verts, faces, mats = [], [], []
+    for j in range(N):
+        for i in range(N):
+            if not on[j, i]: continue
+            q = _face_quads(x0 + i * cell, x0 + j * cell, z, x0 + (i + 1) * cell, x0 + (j + 1) * cell, z + th)
+            nb = {'front': (j - 1, i), 'back': (j + 1, i), 'left': (j, i - 1), 'right': (j, i + 1)}
+            for f in FACES:
+                if f in nb:
+                    a, b = nb[f]
+                    if 0 <= a < N and 0 <= b < N and on[a, b]: continue
+                bb = len(verts); verts += q[f]; faces.append((bb, bb + 1, bb + 2, bb + 3))
+                mats.append(0 if f == 'top' else 1 if f == 'bottom' else 2)
+    ob = mesh_object('clouds', verts, faces, [(0, 0)] * len(verts),
+                     [flat_mat('cl_top', '#ffffff', rough=1, spec=0, emit=1.3), flat_mat('cl_bot', '#c9d6e6', rough=1, spec=0, emit=.9),
+                      flat_mat('cl_side', '#e8eef6', rough=1, spec=0, emit=1.1)], mats)
+    ob.visible_shadow = False; ob.visible_diffuse = False; ob.visible_glossy = False
+    return ob
+
+
+def _torch(x, y, z, face='S'):
+    """a wall torch: a stick leaning out of the wall face with a bright flame and a warm point light"""
+    d = {'S': (0, -1), 'N': (0, 1), 'W': (-1, 0), 'E': (1, 0)}[face]
+    px, py = x + .5 + d[0] * .55, y + .5 + d[1] * .55
+    e = empty(f'torch{len(bpy.data.objects)}', None, (px, py, z + .35))
+    st = box(e.name + 's', (.1, .1, .55), '#6b4a2a', e, (0, 0, 0), rough=.8); st.rotation_euler = (math.radians(-22 * d[1]), math.radians(22 * d[0]), 0)
+    box(e.name + 'f', (.13, .13, .14), '#ffcf5a', e, (d[0] * .1, d[1] * .1, .3), emit=14)
+    box(e.name + 'f2', (.07, .07, .08), '#fff2b8', e, (d[0] * .1, d[1] * .1, .39), emit=20)
+    bpy.ops.object.light_add(type='POINT', location=(px + d[0] * .15, py + d[1] * .15, z + .75)); L = bpy.context.object
+    L.data.energy = 30; L.data.color = (1, .62, .28); L.data.shadow_soft_size = .1
 
 
 def _lantern(x, y, z):
@@ -952,6 +1020,8 @@ def build_world(world, stage=3):
             st = world['stall']; W.stall(st['at'][0], st['at'][1], st.get('w', 4), tuple(st.get('awning', ('wool_red', 'wool_white'))))
         for f in world.get('fences', []): W.fence(*f)
         for l in world.get('lanterns', []): W.lantern(*l)
+        for tc in world.get('torches', []): W.deco.append(('torch', *tc))
+        for pl in world.get('plants', []): W.deco.append((pl[2] if len(pl) > 2 else 'poppy', pl[0], pl[1]))
         for x, y, z in world.get('hay', []): W.put(x, y, z, 'hay')
         for b in world.get('blocks', []): W.put(int(b[0]), int(b[1]), int(b[2]), b[3])
         sc = world.get('scatter', {}); clear = sc.get('clear', [])
@@ -971,25 +1041,34 @@ def scene(S, w=1080, h=1920, samples=16):
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
     s.render.fps = S.fps; s.frame_start, s.frame_end = 1, S.nf
     e = s.eevee
-    for a, v in (('taa_render_samples', samples), ('use_shadows', True), ('use_raytracing', False),
-                 ('shadow_ray_count', 2), ('shadow_step_count', 8), ('use_fast_gi', True), ('fast_gi_distance', 2.0),
+    for a, v in (('taa_render_samples', samples), ('use_shadows', True), ('use_raytracing', True),
+                 ('shadow_ray_count', 2), ('shadow_step_count', 8), ('use_fast_gi', True), ('fast_gi_distance', 1.2),
+                 ('fast_gi_method', 'GLOBAL_ILLUMINATION'), ('horizon_quality', 0.5), ('use_shadow_jitter_viewport', False),
                  ('bokeh_max_size', 220)):
         if hasattr(e, a):
             try: setattr(e, a, v)
             except Exception: pass
-    s.render.use_motion_blur = False          # cuts every second: blur would smear across them
+    try:
+        ro = e.ray_tracing_options; ro.resolution_scale = '2'; ro.screen_trace_quality = .5; ro.use_denoise = True
+        e.ray_tracing_method = 'SCREEN'
+    except Exception: pass
+    # motion blur: the shutter opens on the frame (START) and the camera is baked as steps, so a cut never smears
+    s.render.use_motion_blur = True; s.render.motion_blur_shutter = 0.25
+    try: s.render.motion_blur_position = 'START'
+    except Exception: pass
     vs = s.view_settings
-    try: vs.view_transform = 'AgX'; vs.look = 'AgX - Punchy'
-    except Exception:
-        try: vs.view_transform = 'AgX'
+    try: vs.view_transform = 'AgX'
+    except Exception: pass
+    for look in ('AgX - Medium High Contrast', 'Medium High Contrast'):
+        try: vs.look = look; break
         except Exception: pass
-    vs.exposure = 0.2
+    vs.exposure = 0.0
     _world(s)
     _post(s)
     return s
 
 
-def _world(s, top='#1f6fe0', hor='#9fd0ff', strength=1.15, amb='#d9e4ee'):
+def _world(s, top='#2a6fd6', hor='#a8d4ff', strength=0.55, amb='#dfe6ee'):
     w = bpy.data.worlds.new('cc-sky'); s.world = w
     nt = w.node_tree if w.node_tree else (setattr(w, 'use_nodes', True) or w.node_tree)
     N, L = nt.nodes, nt.links
@@ -1005,7 +1084,7 @@ def _world(s, top='#1f6fe0', hor='#9fd0ff', strength=1.15, amb='#d9e4ee'):
     L.new(mix.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = strength
 
 
-def _post(s, sat=1.22):
+def _post(s, sat=0.98):
     try:
         ng = bpy.data.node_groups.new('cc-post', 'CompositorNodeTree'); s.compositing_node_group = ng
         N, L = ng.nodes, ng.links
@@ -1036,12 +1115,12 @@ def grade(saturation=1.12, exposure=None):
     if exposure is not None: s.view_settings.exposure = exposure
 
 
-def sun(az=-60, el=48, energy=4.0, angle=3.0, col=(1.0, 0.92, 0.78), fill=1.1):
+def sun(az=-60, el=48, energy=7.0, angle=2.0, col=(1.0, 0.90, 0.74), fill=0.45):
     """the warm key sun: az = compass degrees the light comes FROM (0 = from -Y, 90 = from +X), el = height.
     fill = a soft second sun from the opposite side, no shadows, so faces turned away from the key still read."""
     def one(name, az, el, energy, col, shadow):
         bpy.ops.object.light_add(type='SUN'); k = bpy.context.object; k.name = name
-        k.data.energy = energy; k.data.angle = math.radians(angle); k.data.color = col
+        k.data.energy = energy * SUN_GAIN; k.data.angle = math.radians(angle); k.data.color = col
         if not shadow:
             k.data.use_shadow = False
         d = Vector((math.sin(math.radians(az)) * math.cos(math.radians(el)), -math.cos(math.radians(az)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
@@ -1052,11 +1131,15 @@ def sun(az=-60, el=48, energy=4.0, angle=3.0, col=(1.0, 0.92, 0.78), fill=1.1):
     return k
 
 
+SUN_GAIN = 1.0     # world.json sun energies were written for the old softer look; build_world scales them
+
+
 # ================================================================ camera: shots that cut on words
 KINDS = {   # distance (in head heights of the subject), lens mm, aim drop (head heights), f-stop, height offset
-    'ecu': (2.0, 50, 0.05, 2.8, 0.0), 'cu': (3.0, 45, 0.22, 2.4, 0.05), 'mcu': (4.6, 40, 0.55, 2.2, 0.15),
-    'ms': (6.5, 35, 1.1, 2.4, 0.25), 'wide': (13.0, 30, 1.6, 4.0, 1.1), 'low': (3.4, 28, 0.1, 2.2, -1.5),
-    'high': (4.2, 40, 0.6, 2.4, 2.4),
+    # framed like the genre: an ecu is a whole face, a cu is head and collar, an mcu head and chest, long lenses
+    'ecu': (4.0, 60, 0.12, 2.4, 0.03), 'cu': (5.6, 60, 0.4, 2.2, 0.08), 'mcu': (6.8, 55, 0.7, 2.0, 0.15),
+    'ms': (9.3, 50, 1.2, 2.2, 0.25), 'wide': (15.0, 35, 1.6, 3.5, 1.1), 'low': (4.2, 35, 0.2, 2.2, -1.5),
+    'high': (5.3, 45, 0.6, 2.2, 2.4),
 }
 
 
@@ -1091,7 +1174,7 @@ class Camera:
             over = CHARS[s['over']]; tgt = who.world_head(t) + Vector((0, 0, -0.1 * H))
             ho = over.world_head(t); fwd = (tgt - ho); fwd.z = 0; fwd.normalize()
             side = Vector((fwd.y, -fwd.x, 0)) * s.get('side', 1)
-            pos = ho - fwd * (0.75 + s.get('back', 0)) + side * 0.42 * (over.hs / PXM) + Vector((0, 0, 0.12 + s.get('up', 0)))
+            pos = ho - fwd * (0.9 + s.get('back', 0)) + side * 0.6 * max(over.hs / PXM, .8) + Vector((0, 0, 0.12 + s.get('up', 0)))
             lens, fstop = s.get('lens', 45), s.get('fstop', 2.4)
             pos = pos + (tgt - pos) * s.get('push', .06) * u
         elif kind == 'two':
@@ -1116,10 +1199,29 @@ class Camera:
             tgt = head + Vector((0, 0, -s.get('drop', drop) * H))
             pos = tgt + dirv * d + Vector((0, 0, s.get('up', up * H)))
             if kind == 'low': pos.z = max(pos.z, 0.25)
-        # keep the lens out of blocks: slide toward the subject until it is in air
+        # keep the lens out of blocks: slide toward the subject until it is in air. One correction per shot (the
+        # biggest one any frame of the shot needs), so the camera never pops up and down inside a shot
+        raw = pos.copy()
         for k in range(60):
             if not inside(pos): break
             pos = pos + (Vector((0, 0, 0.04)) if k < 20 else (tgt - pos) * 0.06)   # rise first, then slide in
+        # keep the face in view: if blocks or another person stand between the lens and the subject's face, step in
+        # toward the face until it is clear (never closer than 0.3 m). Such a shot also gets a wider lens in the same
+        # ratio below, so the framing stays the same, as if the camera operator stepped past the person in the way.
+        face = CHARS[s.get('focus', s['who'])].world_face(t)
+        skip = {s['who'], s.get('focus'), s.get('over'), s.get('and')}
+        occ = getattr(self, '_occ', None)
+        if occ is None: self._last_blk = self._blocked(pos, face, t, skip)     # pass 1: only count blocked frames
+        else:              # step in on every blocked frame; a shot blocked a quarter of the time also gets a wider lens
+            d0 = (face - pos).length
+            for k in range(60):
+                if (face - pos).length < .3 or not self._blocked(pos, face, t, skip): break
+                pos = pos + (face - pos) * 0.05
+            self._last_ratio = (face - pos).length / max(d0, 1e-3)
+        fix =self._fix.get(i) if hasattr(self, '_fix') else None
+        if fix is not None and not inside(raw + fix): pos = raw + fix
+        self._last_fix = pos - raw
+        if i in getattr(self, '_ratio', {}): lens = max(18, lens * self._ratio[i])   # one lens for the whole shot
         # handheld: slow sines, scaled by distance
         sh = s.get('shake', .5) * 0.006 * (pos - tgt).length
         n = Vector((math.sin(t * 1.3 + ph[0]) + .5 * math.sin(t * 2.9 + ph[1]), math.sin(t * 1.1 + ph[2]) + .5 * math.sin(t * 3.3 + ph[3]),
@@ -1132,18 +1234,49 @@ class Camera:
         foc = CHARS[s.get('focus', s['who'])].world_face(t)     # the face, not the middle of the head
         return pos, tgt, lens, fstop, (foc - pos).length, i
 
+    SEE_THROUGH = ('bit', 'item.', 'cloud', 'tallgrass', 'poppy', 'dandelion', 'awning')
+
+    def _blocked(self, a, b, t, skip):
+        """True if the line a -> b (lens -> face) hits real geometry: a block, a wall, another person's robe or arms.
+        Ray cast against the scene at the frame bake() has set; plants, bits, items and clouds do not count."""
+        v = b - a; L = v.length
+        if L < .4 or not hasattr(self, '_dg'): return False
+        scn = bpy.context.scene
+        hit, loc, nrm, idx, ob, mat = scn.ray_cast(self._dg, a, v / L, distance=L - .15)
+        if not hit: return False
+        nm = ob.name
+        return not nm.startswith(self.SEE_THROUGH) and not any(k and (nm == k or nm.startswith(k + '.')) for k in skip)
+
     def bake(self):
         T = self.S.times(); P, Q, Ls, Fs, Ds = [], [], [], [], []
+        for a in ('_fix', '_occ', '_ratio'): self.__dict__.pop(a, None)
+        scn = bpy.context.scene; fps = self.S.fps
+
+        def at(t):                                    # the characters are baked: put the scene on this frame
+            scn.frame_set(int(round(t * fps)) + 1); self._dg = bpy.context.evaluated_depsgraph_get()
+        cnt = {}
+        for t in T:                                   # pass 1: how often each shot's face is blocked
+            at(t); i = self.frame(t)[5]; c = cnt.setdefault(i, [0, 0]); c[0] += self._last_blk; c[1] += 1
+        self._occ = {i for i, (b, n) in cnt.items() if b >= .25 * n}
+        fix, ratio = {}, {}
+        for t in T:                                   # pass 2: the largest lens correction each shot needs
+            self._last_ratio = 1.0
+            at(t); i = self.frame(t)[5]; d = self._last_fix
+            if i not in fix or d.length > fix[i].length: fix[i] = d.copy()
+            if i in self._occ: ratio[i] = min(ratio.get(i, 1.0), self._last_ratio)
+        self._fix, self._ratio = fix, ratio
         prev = None
         for t in T:
-            pos, tgt, lens, fstop, fd, i = self.frame(t)
+            at(t); pos, tgt, lens, fstop, fd, i = self.frame(t)
             q = (tgt - pos).to_track_quat('-Z', 'Y')
             if prev is not None and q.dot(prev) < 0: q = -q
             prev = q; P.append(pos); Q.append(q); Ls.append(lens); Fs.append(fstop); Ds.append(fd)
         c = self.cam; c.rotation_mode = 'QUATERNION'
-        for k in range(3): bake(c, 'location', [p[k] for p in P], k)
-        for k in range(4): bake(c, 'rotation_quaternion', [q[k] for q in Q], k)
-        bake(c.data, 'lens', Ls); bake(c.data, 'dof.aperture_fstop', Fs); bake(c.data, 'dof.focus_distance', Ds)
+        # steps, not slopes: with the shutter opening on the frame, motion blur never smears across a cut
+        for k in range(3): bake(c, 'location', [p[k] for p in P], k, constant=True)
+        for k in range(4): bake(c, 'rotation_quaternion', [q[k] for q in Q], k, constant=True)
+        bake(c.data, 'lens', Ls, constant=True); bake(c.data, 'dof.aperture_fstop', Fs, constant=True)
+        bake(c.data, 'dof.focus_distance', Ds, constant=True)
 
     def cuts(self):
         return [round(s['t0'], 3) for s in self.shots]

@@ -1,8 +1,8 @@
 #!/bin/bash
 # render.sh: render every frame of scene.blend to out/frames (PNG), then write out/raw.mp4 (picture only).
-# usage (in the video folder): bash render.sh [scale%] [samples]   e.g. bash render.sh 100 16   or 200 16 for 4K
+# usage (in the video folder): bash render.sh [scale%] [samples]   e.g. bash render.sh 100 32   or 200 32 for 4K
 set -e
-SCALE=${1:-100}; SAMPLES=${2:-16}
+SCALE=${1:-100}; SAMPLES=${2:-32}
 B=$(cat ~/.craftcast/blender 2>/dev/null || echo /Applications/Blender.app/Contents/MacOS/Blender)
 mkdir -p out/frames; rm -f out/frames/f*.png
 T0=$(date +%s)

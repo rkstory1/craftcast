@@ -21,9 +21,9 @@ def empty(f, key=None):
 
 ROBES = [('#3f78b5', '#2c5a8a', '#3a3a48'), ('#8e4a7a', '#6a3359', '#4a3440'), ('#5d6b34', '#46522a', '#3a3a30'),
          ('#a8572e', '#7e3f20', '#4a3a30'), ('#6a4f8e', '#4d3868', '#3a3448'), ('#2e8a7a', '#216558', '#34403c')]
-SKIN = [('#d39a6e', '#bf855c', '#c2835a'), ('#c98e64', '#b27852', '#b8784e'), ('#8a5a3a', '#74492e', '#7a4c30'),
-        ('#e0b08a', '#cc9a74', '#cf9a72'), ('#a8714a', '#92603c', '#98623e'), ('#c08a60', '#aa774f', '#b07650')]
-EYES = ['#1fc236', '#2a9fd0', '#18b52a', '#8a5a2a', '#3a6ad0', '#1fa08a']
+SKIN = [('#e8955c', '#d9864e', '#c96f34'), ('#e39a68', '#d48a58', '#c4703a'), ('#b9774a', '#a8693f', '#9a5a30'),
+        ('#efa676', '#e09666', '#d07a40'), ('#cf8552', '#c07646', '#b0602c'), ('#e08c58', '#d07e4a', '#bf6a32')]
+EYES = ['#0c9a1a', '#1f7fc0', '#0c9a1a', '#7a4a1a', '#2a5ac0', '#0c8a6a']
 if empty('cast.json'):
     cast = {}; n = len(names); R = 0.7 if n <= 2 else 1.1
     for i, nm in enumerate(names):
@@ -44,8 +44,10 @@ if empty('world.json'):
                         {'at': [5, -13], 'w': 5, 'd': 5, 'h': 4, 'door': 'N', 'wall': 'cobble'}],
              'trees': [[-8, 12], [6, 12], [-15, -7], [14, -8], [-10, -14], [16, 9], [-17, 10]],
              'fences': [[-6, -6, -2, -6]], 'lanterns': [[-6, 2], [6, 2]],
-             'scatter': {'grass': 550, 'flowers': 110, 'clear': [[-5, -4, 5, 3]]}, 'clouds': 16,
-             'sun': {'az': -30, 'el': 44, 'energy': 4.2, 'fill': 0.9}, 'props': []}
+             'torches': [[-3, 6, 1, 'S'], [1, 6, 1, 'S'], [8, 5, 1, 'W'], [6, -9, 1, 'N']],
+             'plants': [[-4.5, -2.5, 'poppy'], [-4, -3.2, 'dandelion'], [4.4, -2.6, 'poppy'], [4.9, -3.1, 'tallgrass'], [-5.2, 2.4, 'tallgrass'], [5.1, 2.2, 'dandelion']],
+             'scatter': {'grass': 550, 'flowers': 110, 'clear': [[-5, -4, 5, 3]]}, 'clouds': 20,
+             'sun': {'az': -30, 'el': 42}, 'props': []}
     json.dump(world, open('world.json', 'w'), indent=1); print('world.json: a starter village (edit it at the world gate)')
 if empty('shots.json', 'shots'):
     shots = [{'at': 0, 'kind': 'wide', 'who': names[0], 'ang': 0, 'push': .1}]

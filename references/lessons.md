@@ -9,10 +9,14 @@
 | a full-size still, 16 samples | 1.1 to 1.5 s |
 | full render, 814 frames, 1080x1920, 16 samples | 704 s (11.7 min), 0.86 s a frame (demo, 3 characters) |
 | full render, 868 frames, second short (3 characters, glass bits, more two-shots) | 954 s (15.9 min), 1.1 s a frame |
+| full render with the new look (bevels, ray tracing, motion blur, torches), 814 frames, 32 samples | 1706 s (28.4 min), 2.1 s a frame |
+| second short with the new look, 868 frames, 32 samples | 1344 s (22.4 min), 1.55 s a frame |
+| 4K (2160x3840, 32 samples), measured on 6 demo frames | about 7.3 s a frame, 3.6x the 1080p time: about 100 min for 35 s |
+| finish.py with the grade | about 70 s |
 | finish.py (captions, sting, mix, encode) | about 35 s |
 | sound.py | about 4 s on its own, 45 s while a render runs |
 
-So a 30 s short renders in about 10 minutes, well under the 20 minute target. 4K (`render.sh 200 16`) is about 4x.
+So a 30 s short renders in about 25 to 30 minutes with the new look (it was 10 to 16 before it). 4K (`render.sh 200 32`) is about 3.6x the time, so start it at night.
 
 Voice: 12 lines on eleven_v4 through the ElevenLabs connector, 291 credits (16 to 40 a line, 399 characters with tags, so 0.73 a character). The second short: 444 characters, 222 credits (0.5 a character), exactly the connector's estimate_only price.
 
@@ -43,11 +47,27 @@ Voice: 12 lines on eleven_v4 through the ElevenLabs connector, 291 credits (16 t
   clapperboard); `./bl stills` deleted earlier rounds (now one folder per round).
 - **flicker.py** flags fast lip sync on an ECU as a flash. Look at the frames before re-rendering anything.
 
+## The look upgrade (20 Dec 2026, side by side with the reference)
+
+- Measured, not guessed: luma std, mean saturation and the 2nd/98th luma percentiles on 1 fps frames. Reference:
+  0.188, 0.55, 0.07, 0.76. First render: 0.127, 0.73, 0.12, 0.62 (flat, too colourful, grey blacks).
+- AgX + Medium High Contrast, a stronger sun over a weaker sky, bevels on every cube, ray traced shadows and GI,
+  emissive eye whites, warm peach skin, torches, plants and a cloud layer took it to 0.168, 0.58, 0.095, 0.73.
+- The last step is cheapest in post: finish.py grades every frame (curve + skin + saturation): 0.191, 0.58, 0.072,
+  0.766. No re-render needed to tune it.
+- Longer lenses push the camera back, and then it lands behind walls and other people. Fixed in the engine: the
+  camera bake ray casts to the face every frame and steps in until it is clear; a shot blocked a quarter of the time
+  also gets a wider lens so the framing stays. This found a one-frame flash in the demo (the camera inside the counter
+  on the first frame of a shot) that flicker.py had missed.
+- OTS over a kid put the kid's head over a third of the frame. The side offset now never shrinks below 0.8 of an
+  adult's, and the camera sits a little further back.
+- Explicit shot overrides (`back`, `side`, `dist`, `lens`) keep their meaning; if the engine default changes,
+  check the shots that set them (First Trade shot 8 needed `back` -0.5 and `side` -0.98 to keep its framing).
+
 ## Still weak (next steps)
 
 - Mouths only open and close (no shapes); the reference also squashes the whole head on big reactions.
 - No ambient occlusion in the corners of the village; contact shadows under feet are soft.
-- OTS shots barely show the near shoulder; the camera needs a "shoulder in frame" rule. Over a much taller
-  character onto a kid it fails (build.py warns).
-- The camera does not move itself around a blocker yet; the occlusion check only warns.
+- OTS over a much taller character onto a kid still fails (build.py warns). A plain cu or mcu with another person
+  right next to the camera can still put a big blurred head in the foreground (002 shot 22); move it in shots.json.
 - The synthesized music is pleasant but plain; a licensed track of the user's own lifts it a lot.

@@ -3,9 +3,11 @@ out/final.mp4 (plus out/phone.mp4, a small copy to check on a phone).
   captions: 2 to 5 words at a time, pixel font, coloured per speaker (project.json "captions"), dark outline and drop
             shadow, centred a little below the middle, a small pop when each group appears
   sting:    our own blocky "craftcast" logo (project.json "logo") over a blurred last frame
+  grade:    deeper blacks, a touch more white, skin pushed toward peach #e9a26f (project.json "grade", false = off)
 usage (in the video folder, after render.sh and sound.py): ~/.craftcast/venv/bin/python finish.py [out/final.mp4]
 a clip from other frames (e.g. a test camera): CC_FRAMES=out/clip CC_T0=14.1 finish.py out/clip.mp4"""
 import json, os, re, subprocess, sys
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 tl = json.load(open('timeline.json')); pj = json.load(open('project.json'))
@@ -19,6 +21,33 @@ frames = sorted(f for f in os.listdir(FD) if f.endswith('.png'))
 W, H = Image.open(os.path.join(FD, frames[0])).size
 k = W / 1080
 COL = pj.get('captions', {})
+
+
+# ---------------------------------------------------------------- grade (measured against the reference look)
+# Eevee + AgX leaves blacks at about 0.12 and whites at 0.70 (2nd and 98th percentile luma); the reference sits at
+# 0.07 and 0.75. A three-segment curve moves those two points and leaves the ends at 0 and 1. Skin (hue 15 to 32
+# degrees, the sand and planks sit at 34 to 36) gets its hue pulled to 25 and its saturation lifted toward 0.56, so a
+# pale or pink face reads peach like #e9a26f. Everything else loses 16% saturation, which the curve adds back.
+# Measured on First Trade: luma std 0.168 -> 0.191, saturation 0.58, 2nd pct 0.095 -> 0.072, 98th 0.727 -> 0.766.
+GR = pj.get('grade', {})
+if GR is not False:
+    (b0, b1), (w0, w1) = GR.get('black', [.12, .07]), GR.get('white', [.70, .75])
+    x = np.arange(256) / 255
+    LUT = (np.interp(x, [0, b0, w0, 1], [0, b1, w1, 1]) * 255 + .5).clip(0, 255).astype(np.uint8).tolist()
+    SKIN = GR.get('skin', 1.0); SAT = GR.get('sat', .84)   # the curve adds saturation; take it back outside skin
+
+
+def grade(im):
+    if GR is False: return im
+    if SKIN or SAT != 1:
+        hsv = np.asarray(im.convert('HSV')).astype(np.float32)
+        h, s, v = hsv[..., 0] * (360 / 255), hsv[..., 1] / 255, hsv[..., 2] / 255
+        w = np.clip(1 - np.abs(h - 24) / 8, 0, 1) * np.clip((s - .18) / .1, 0, 1) * np.clip((v - .2) / .15, 0, 1) * SKIN
+        h = h + w * (25 - h) * .7
+        s = s * (SAT + (1 - SAT) * w) + w * np.clip(.56 - s, 0, None) * .6
+        hsv[..., 0] = h * (255 / 360); hsv[..., 1] = s * 255
+        im = Image.fromarray(hsv.round().clip(0, 255).astype(np.uint8), 'HSV').convert('RGB')
+    return im.point(LUT * 3)
 
 
 # ---------------------------------------------------------------- caption groups
@@ -104,7 +133,7 @@ enc = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_f
 last = None
 for i, f in enumerate(frames):
     t = T0 + i / FPS
-    im = Image.open(os.path.join(FD, f)).convert('RGB')
+    im = grade(Image.open(os.path.join(FD, f)).convert('RGB'))
     c, age = caption_at(t)
     if c is not None:
         s = 1.0 if age > .12 else .72 + .36 * (age / .12) - .08 * (age / .12) ** 2   # pop in with a small overshoot

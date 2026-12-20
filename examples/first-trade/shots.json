@@ -8,7 +8,8 @@
    "dist": 6.0,
    "up": 0.4,
    "push": 0.12,
-   "fstop": 3.5
+   "fstop": 3.5,
+   "lens": 30
   },
   {
    "at": "1:son-0.05",
@@ -64,10 +65,10 @@
    "kind": "ots",
    "who": "dad",
    "over": "trader",
-   "side": -1.4,
+   "side": -0.98,
    "focus": "dad",
    "lens": 60,
-   "back": -0.35
+   "back": -0.5
   },
   {
    "at": "5:one-0.1",
@@ -132,8 +133,10 @@
    "at": "8:one-0.25",
    "kind": "cu",
    "who": "son",
-   "ang": 10,
-   "push": 0.15
+   "ang": 40,
+   "push": 0.15,
+   "dist": 1.6,
+   "lens": 40
   },
   {
    "at": "9:yes-0.05",
@@ -157,7 +160,9 @@
    "who": "son",
    "ang": -30,
    "focus": "son",
-   "push": 0.1
+   "push": 0.1,
+   "dist": 3.25,
+   "lens": 35
   },
   {
    "at": 27.05,
@@ -165,7 +170,9 @@
    "who": "son",
    "ang": -10,
    "push": 0.05,
-   "focus": "son"
+   "focus": "son",
+   "dist": 2.3,
+   "lens": 40
   },
   {
    "at": 27.55,
@@ -208,10 +215,11 @@
    "ang": 160,
    "dist": 2.8,
    "up": 0.9,
-   "drop": -1.6,
    "push": 0.1,
    "focus": "son",
-   "fstop": 4.5
+   "fstop": 4.5,
+   "lens": 30,
+   "drop": -1.6
   }
  ],
  "acts": [
