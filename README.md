@@ -26,7 +26,7 @@ macOS (Apple Silicon or Intel) and Linux. Windows: use WSL.
   offline with faster-whisper
 - The village and every shot built in Blender from three small JSON files, one still per shot before any render
 - A synthesized soundtrack (music, birds, steps, bonks), captions coloured per speaker, a logo sting
-- 1080x1920 MP4 (4K if you want) and a phone copy. The 34.9 s demo renders in about 12 minutes on an M2 Pro.
+- 1080x1920 MP4 (4K if you want) and a phone copy. The 34.9 s demo renders in about 12 minutes on an M2 Pro (12 to 16 minutes for a typical short).
 
 ## Licences
 

@@ -557,6 +557,12 @@ class Char:
     def say(self, part, gain=1.0):
         """lip sync: the mouth follows the loudness of voice/NN.mp3 placed at the part's start"""
         p = self.S.parts[part]; f = f"voice/{part:02d}.mp3"
+        if self.talk is None: self.talk = np.zeros(self.S.nf)
+        if not os.path.exists(f):            # no voice yet (estimated timeline): flap the mouth on each word
+            for w in p.get('words', []):
+                i0, i1 = int(w['s'] * self.S.fps), int(w['e'] * self.S.fps)
+                for i in range(i0, min(i1, self.S.nf)): self.talk[i] = max(self.talk[i], .35 + .45 * abs(math.sin((i - i0) * 1.3)))
+            return
         a = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-ac', '1', '-ar', '8000', '-f', 'f32le', '-'],
                                          capture_output=True).stdout, np.float32)
         hop = 8000 / self.S.fps; n = int(len(a) / hop)
@@ -595,7 +601,7 @@ class Char:
         # idle life: breathing, slight sway, blinks, eye darts
         breathe = 1 + .006 * np.sin(T * 2.1 + r.random() * 6)
         sway = 1.2 * np.sin(T * .9 + r.random() * 6)
-        blink = np.zeros(n); t = r.uniform(.6, 2.0)
+        blink = np.zeros(n); t = r.uniform(.6, 2.0) if self.sp.get('blinks', True) else S.end + 1
         while t < S.end:
             i = int(t * fps); blink[i:i + 2] = 1; blink[i + 2:i + 3] = .5; t += r.uniform(2.2, 4.2)
         talk = self.talk if self.talk is not None else np.zeros(n)
@@ -668,12 +674,26 @@ SPRITES = {
             {'B': '#7a5232', 'S': '#5a3a22', 's': '#e8e8e8', 'H': '#9aa0a6'}),
     'shovel': (['.....III', '....IIII', '....IIII', '...BII..', '..B.....', '.B......', 'B.......'],
                {'I': '#c9ced4', 'B': '#7a5232'}),
+    'apple': (['....S...', '...SL...', '.RRRSRR.', 'RRWRRRRR', 'RWRRRRRR', 'RRRRRRRD', 'RRRRRRDD', '.RRRRDD.', '..RRDD..'],
+              {'S': '#5a3a22', 'L': '#4caf3a', 'R': '#d8322a', 'W': '#ff9a8a', 'D': '#9a1e18'}),
+    'bread': (['..CCCCCC..', '.CLCCLCCC.', 'CCCLCCCLCC', 'CCCCCCCCCC', '.DDDDDDDD.'],
+              {'C': '#c98a3a', 'L': '#f0c070', 'D': '#8a5a22'}),
+    'ball': (['..RRRR..', '.RWWRRR.', 'RWRRRRRR', 'RRRRYYYR', 'RRRYYYRR', 'RRRRRRRR', '.RRRRRD.', '..RRDD..'],
+             {'R': '#e0403a', 'W': '#ffd0c0', 'Y': '#ffe14a', 'D': '#a02420'}),
+    'sword': (['.......II', '......IWI', '.....IWI.', '....IWI..', '.G.IWI...', '..GWI....', '..BG.....', '.B..G....', 'B........'],
+              {'I': '#c9ced4', 'W': '#f4f6f8', 'G': '#c8a030', 'B': '#7a5232'}),
 }
+
+
+def sprite_of(spec):
+    """a sprite from a name in SPRITES or an inline [rows, palette] from the JSON files"""
+    if isinstance(spec, str): return SPRITES[spec]
+    return (list(spec[0]), dict(spec[1]))
 
 
 def item(name, sprite=None, px=0.032, depth=1):
     """a pixel sprite (rows of characters + palette) as a voxel object, centred, facing -Y"""
-    rows, pal = sprite or SPRITES[name]
+    rows, pal = sprite_of(sprite) if sprite is not None else SPRITES[name]
     h, w = len(rows), max(len(r) for r in rows)
     root = empty('item.' + name)
     for ch, col in pal.items():
@@ -773,6 +793,12 @@ class World:
             self.fill(x, y0, 1, x, y0, 2, 'log'); self.fill(x, y0 + 2, 0, x, y0 + 2, 2, 'log')
         self.deco.append(('awning', x0, y0, w, awning))
 
+    def fence(self, x0, y0, x1, y1, z=0):
+        """a wooden fence along a straight line of cells (posts and two rails); not a solid block"""
+        n = max(abs(x1 - x0), abs(y1 - y0))
+        cells = [(round(x0 + (x1 - x0) * i / max(n, 1)), round(y0 + (y1 - y0) * i / max(n, 1))) for i in range(n + 1)]
+        self.deco.append(('fence', cells, z))
+
     def lantern(self, x, y, z=0, post=True):
         if post: self.fill(x, y, z, x, y, z + 1, 'log')
         self.deco.append(('lantern', x, y, z + (2 if post else 0)))
@@ -833,6 +859,7 @@ class World:
                 cl = box(f'cloud{len(bpy.data.objects)}', (a, b, 1.2), '#ffffff', None, (x, y, z), rough=1, emit=.9)
                 cl.visible_shadow = False; cl.visible_diffuse = False
             elif k == 'door': _door(*d[1:])
+            elif k == 'fence': _fence(*d[1:])
 
 
 def _plant_tex(kind):
@@ -891,6 +918,17 @@ def _awning(x0, y0, w, cols):
         mod = o.modifiers.new('s', 'SOLIDIFY'); mod.thickness = .06
 
 
+def _fence(cells, z=0):
+    col, dark = '#a4773f', '#8a6232'
+    for i, (x, y) in enumerate(cells):
+        box(f'fpost{x}_{y}', (.25, .25, 1.0), dark, None, (x + .5, y + .5, z + .5), rough=.85)
+        if i + 1 < len(cells):
+            nx, ny = cells[i + 1]; L = math.hypot(nx - x, ny - y)
+            for h in (.38, .78):
+                r = box(f'frail{x}_{y}_{h}', (L, .1, .14), col, None, ((x + nx) / 2 + .5, (y + ny) / 2 + .5, z + h), rough=.85)
+                r.rotation_euler.z = math.atan2(ny - y, nx - x)
+
+
 def _door(x, y, side):
     """a plank door in the gap (closed)"""
     def pt(f, w, h):
@@ -901,6 +939,31 @@ def _door(x, y, side):
 
 
 # ================================================================ scene, light, look
+def build_world(world, stage=3):
+    """the village from a world.json dict. stage 1 = ground and paths, 2 = + houses, trees, props, 3 = + sun"""
+    W = World(world.get('seed', 3)); W.ground(world.get('ground', 40), world.get('hills', True))
+    for p in world.get('paths', []): W.path(*p)
+    if stage >= 2:
+        for h in world.get('houses', []):
+            W.house(h['at'][0], h['at'][1], h.get('w', 5), h.get('d', 5), h.get('h', 3), h.get('door', 'S'),
+                    h.get('roof', 'dark_planks'), h.get('wall', 'planks'))
+        for t in world.get('trees', []): W.tree(*t)
+        if 'stall' in world:
+            st = world['stall']; W.stall(st['at'][0], st['at'][1], st.get('w', 4), tuple(st.get('awning', ('wool_red', 'wool_white'))))
+        for f in world.get('fences', []): W.fence(*f)
+        for l in world.get('lanterns', []): W.lantern(*l)
+        for x, y, z in world.get('hay', []): W.put(x, y, z, 'hay')
+        for b in world.get('blocks', []): W.put(int(b[0]), int(b[1]), int(b[2]), b[3])
+        sc = world.get('scatter', {}); clear = sc.get('clear', [])
+        W.scatter(sc.get('grass', 500), sc.get('flowers', 100), avoid=lambda x, y: any(a <= x <= c and b <= y <= d for a, b, c, d in clear))
+        W.clouds(world.get('clouds', 16))
+    W.build()
+    if stage >= 3:
+        sn = world.get('sun', {}); sun(sn.get('az', -60), sn.get('el', 48), sn.get('energy', 4.0), sn.get('angle', 3.0), fill=sn.get('fill', 1.1))
+        if 'grade' in world: grade(world['grade'])
+    return W
+
+
 def scene(S, w=1080, h=1920, samples=16):
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     s = bpy.context.scene

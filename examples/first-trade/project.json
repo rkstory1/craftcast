@@ -1,0 +1,125 @@
+{
+ "slug": "001-first-trade",
+ "title": "First Trade",
+ "fps": 24,
+ "model": "eleven_v4",
+ "voices": {
+  "dad": {
+   "voice_id": "MDLAMJ0jxkpYkjXbmG4t",
+   "name": "Jerry B. (jolly, warm)",
+   "pitch": 1.0
+  },
+  "son": {
+   "voice_id": "dfZGXKiIzjizWtJ0NgPy",
+   "name": "Michael Mouse (high comic)",
+   "pitch": 1.0
+  },
+  "trader": {
+   "voice_id": "wo6udizrrtpIxWGp2qJk",
+   "name": "Northern Terry (husky, grumpy)",
+   "pitch": 1.0
+  }
+ },
+ "intro": 0.5,
+ "gap": 0.22,
+ "gaps": {
+  "02": 0.15,
+  "04": 0.1,
+  "05": 0.35,
+  "06": 0.15,
+  "07": 0.45,
+  "08": 0.5,
+  "09": 0.15,
+  "10": 0.3,
+  "11": 1.7,
+  "12": 0.45
+ },
+ "tail": 0.7,
+ "sting": 1.0,
+ "captions": {
+  "dad": "#ffd23f",
+  "son": "#4fb6ff",
+  "trader": "#7cf05a"
+ },
+ "logo": "craftcast",
+ "sfx": [
+  [
+   0.05,
+   "steps",
+   0.5,
+   1.5
+  ],
+  [
+   "2:ready",
+   "boing",
+   0.35
+  ],
+  [
+   "6:five",
+   "whoosh",
+   0.4
+  ],
+  [
+   "6:i-0.15",
+   "bling",
+   0.35
+  ],
+  [
+   "7:pleeease-0.55",
+   "steps",
+   0.4,
+   "7:pleeease-0.1"
+  ],
+  [
+   "8:one+0.2",
+   "pop",
+   0.5
+  ],
+  [
+   "9:yes",
+   "boing",
+   0.4
+  ],
+  [
+   "10:come",
+   "steps",
+   0.5,
+   "10:here+0.45"
+  ],
+  [
+   26.62,
+   "bonk",
+   0.55
+  ],
+  [
+   26.62,
+   "crunch",
+   0.6
+  ],
+  [
+   27.12,
+   "bonk",
+   0.55
+  ],
+  [
+   27.12,
+   "crunch",
+   0.65
+  ],
+  [
+   27.62,
+   "bonk",
+   0.6
+  ],
+  [
+   27.62,
+   "crunch",
+   0.75
+  ]
+ ],
+ "music": {
+  "on": true,
+  "bpm": 104,
+  "gain": 0.2
+ }
+}

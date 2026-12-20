@@ -1,65 +1,17 @@
-# First Trade (the craftcast demo)
+# Title of the short
 
-A father takes his son to make his first trade. The trader is fussy, the son wins, and the proud pat on the head is
-the twist. 12 lines, three voices. One `### NN speaker` heading and one fenced block per line; the [tag] is a
-direction for eleven_v4.
+One line pitch: who wants what, what goes wrong, the twist at the end.
 
-### 01 dad
-```
-[excited] Big day, son! Your very first trade!
-```
+Every spoken line is "### NN speaker" and a fenced block. A [direction] tag first is read by eleven_v4
+(it costs about 0.5 credit a character, the tag included). Speaker names are lower case, one word.
+Replace the two example lines below with your script, then run ./py script2tts.py and ./py starter.py.
 
-### 02 son
+### 01 hero
 ```
-[excited] I'm so ready!
+[excited] Look what I found!
 ```
 
-### 03 dad
+### 02 friend
 ```
-[whispering] Rule one. Never pay what they ask.
-```
-
-### 04 trader
-```
-[annoyed] I'm standing right here, you know.
-```
-
-### 05 trader
-```
-[smug] One fishing rod. Five emeralds.
-```
-
-### 06 son
-```
-[shocked] Five?! I only have one!
-```
-
-### 07 son
-```
-[pleading] Pleeease?
-```
-
-### 08 trader
-```
-[sighs] Oh, come on... Fine. One.
-```
-
-### 09 son
-```
-[excited] Yes!
-```
-
-### 10 dad
-```
-[proud] That's my boy! Come here!
-```
-
-### 11 son
-```
-[dazed] Dad... I'm in the ground.
-```
-
-### 12 trader
-```
-[deadpan] Shovels are two emeralds.
+[suspicious] Where did you find it?
 ```

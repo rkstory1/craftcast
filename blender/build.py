@@ -16,37 +16,24 @@ cc.scene(S, samples=int(SC))
 cast = json.load(open('cast.json')); world = json.load(open('world.json')); plan = json.load(open('shots.json'))
 
 # ---------------------------------------------------------------- world
-W = cc.World(world.get('seed', 3))
-W.ground(world.get('ground', 40), world.get('hills', True))
-for p in world.get('paths', []): W.path(*p)
-for h in world.get('houses', []): W.house(h['at'][0], h['at'][1], h.get('w', 5), h.get('d', 5), h.get('h', 3), h.get('door', 'S'),
-                                         h.get('roof', 'dark_planks'), h.get('wall', 'planks'))
-for t in world.get('trees', []): W.tree(*t)
-if 'stall' in world:
-    st = world['stall']; W.stall(st['at'][0], st['at'][1], st.get('w', 4), tuple(st.get('awning', ('wool_red', 'wool_white'))))
-for l in world.get('lanterns', []): W.lantern(*l)
-for x, y, z in world.get('hay', []): W.put(x, y, z, 'hay')
-sc = world.get('scatter', {})
-clear = sc.get('clear', [])
-W.scatter(sc.get('grass', 500), sc.get('flowers', 100), avoid=lambda x, y: any(a <= x <= c and b <= y <= d for a, b, c, d in clear))
-W.clouds(world.get('clouds', 16))
-W.build()
-sn = world.get('sun', {}); cc.sun(sn.get("az", -60), sn.get("el", 48), sn.get("energy", 4.0), sn.get("angle", 3.0), fill=sn.get("fill", 1.1))
-if 'grade' in world: cc.grade(world['grade'])
+W = cc.build_world(world)
 
 # ---------------------------------------------------------------- cast
 C = {n: cc.Char(S, n, spec) for n, spec in cast.items()}
+for p in S.tl['parts']:
+    if p.get('who') and p['who'] not in C: print(f"WARNING line {p['n']:02d}: speaker '{p['who']}' is not in cast.json (no lip sync)")
 
 
-def ensure_item(name, sprite):
+def ensure_item(name, sprite, px=None):
+    """sprite: a name in cc.SPRITES (emerald rod shovel apple bread ball sword) or inline [[rows...], {"X": "#hex"}]"""
     if name not in cc.ITEMS:
-        px = {'rod': .05, 'emerald': .032, 'shovel': .07}.get(sprite, .04)
-        cc.item(name, cc.SPRITES[sprite], px=px)
+        if px is None: px = {'rod': .05, 'emerald': .032, 'shovel': .07, 'sword': .06}.get(sprite, .04) if isinstance(sprite, str) else .04
+        cc.item(name, sprite, px=px)
     return cc.ITEMS[name]
 
 
 for pr in world.get('props', []):
-    ob = ensure_item(pr['name'], pr['item']); ob.location = pr['at']; ob.rotation_euler = [math.radians(a) for a in pr.get('rot', (0, 0, 0))]
+    ob = ensure_item(pr['name'], pr.get('sprite', pr.get('item')), pr.get('px')); ob.location = pr['at']; ob.rotation_euler = [math.radians(a) for a in pr.get('rot', (0, 0, 0))]
     if 'until' in pr:
         T = S.times(); hide = T >= S.t(pr['until'])
         for o in [ob] + list(ob.children_recursive):
@@ -66,7 +53,7 @@ for a in sorted(plan.get('acts', []), key=lambda a: S.t(a['at'])):
     if 'walk_to' in a: ch.walk_to(t, a['until'], *a['walk_to']); continue
     if 'face_to' in a: ch.face_to(t, C[a['face_to']], a.get('dur', .25)); continue
     if 'hold' in a:
-        ensure_item(a['hold'], a.get('sprite', a['hold'])); ch.hold(t, a['hold'], a.get('hand', 'r'), a.get('until')); continue
+        ensure_item(a['hold'], a.get('sprite', a['hold']), a.get('px')); ch.hold(t, a['hold'], a.get('hand', 'r'), a.get('until')); continue
     kw = {k: v for k, v in a.items() if k not in ('at', 'who')}
     ch.act(t, **kw)
 
@@ -81,4 +68,26 @@ cc.clear_lens(CAM.cam)
 bpy.context.scene.frame_end = S.nf
 json.dump({'cuts': CAM.cuts(), 'frames': S.nf, 'fps': S.fps}, open('out/cuts.json', 'w'))
 cc.save('scene.blend')
+# ---------------------------------------------------------------- checks: short shots, OTS over a taller person, blocked faces
+cuts = CAM.cuts() + [S.nf / S.fps]
+warn = 0
+for i, sh in enumerate(CAM.shots):
+    d = cuts[i + 1] - cuts[i]
+    if d < 0.5: print(f'WARNING shot {i + 1} at {cuts[i]:.2f} s is only {d:.2f} s long (cues on neighbouring words?)'); warn += 1
+    if sh.get('kind') == 'ots' and sh.get('over') in C:
+        hz = C[sh['over']].world_head(cuts[i]).z - C[sh['who']].world_head(cuts[i]).z
+        if hz > .35: print(f"WARNING shot {i + 1}: over-the-shoulder from {sh['over']} onto {sh['who']}, who is {hz:.2f} m shorter: expect only a nose. Use a low or cu instead"); warn += 1
+dg = bpy.context.evaluated_depsgraph_get(); scn = bpy.context.scene
+SKIP = ('bit', 'item.', 'cloud', 'tallgrass', 'poppy', 'dandelion', 'awning')
+for i, sh in enumerate(CAM.shots):
+    for u in (.2, .5, .85):
+        t = cuts[i] + (cuts[i + 1] - cuts[i]) * u; scn.frame_set(int(round(t * S.fps)) + 1); dg = bpy.context.evaluated_depsgraph_get()
+        who = sh.get('focus', sh['who']); o = CAM.cam.matrix_world.translation.copy()
+        face = C[who].world_face(t); v = face - o; dist = v.length
+        hit, loc, nrm, idx, ob, mat = scn.ray_cast(dg, o, v.normalized(), distance=dist - .12)
+        if hit and not ob.name.startswith(who + '.') and ob.name != who and not ob.name.startswith(SKIP) \
+                and (sh.get('kind') != 'ots' or not ob.name.startswith(sh.get('over', '#') + '.')):
+            print(f"WARNING shot {i + 1} at {t:.2f} s: {who}'s face is hidden by {ob.name.split('.')[0]} ({ob.name}), {(loc - o).length:.2f} m from the lens"); warn += 1
+            break
+print(f'checks: {warn} warning(s)' if warn else 'checks: no blocked faces, no very short shots')
 print(f'BUILD OK: {S.nf} frames, {len(CAM.shots)} shots, average {S.nf / S.fps / len(CAM.shots):.2f} s a shot')

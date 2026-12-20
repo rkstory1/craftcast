@@ -83,14 +83,13 @@ def logo_img(word, size):
     f = ImageFont.truetype(FONT, size)
     tw = int(f.getlength(word)); bs = int(size * .9)
     im = Image.new('RGBA', (bs + int(size * .3) + tw + 40, int(size * 1.6)), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    # a little grass block, drawn from pixels (our own palette)
+    # a pixel clapperboard with a play button (our own icon; deliberately not a grass block or anything from the game)
     px = bs // 8; ox, oy = 10, int((im.height - bs) / 2)
-    import random; r = random.Random(3)
-    for yy in range(8):
-        for xx in range(8):
-            if yy < 2 or (yy == 2 and r.random() < .5): c = r.choice([(94, 178, 52), (108, 196, 60), (82, 160, 46)])
-            else: c = r.choice([(134, 92, 58), (120, 82, 50), (148, 104, 66)])
-            d.rectangle([ox + xx * px, oy + yy * px, ox + (xx + 1) * px - 1, oy + (yy + 1) * px - 1], fill=c + (255,))
+    ICON = ['KKWWKKWW', 'KWWKKWWK', 'DDDDDDDD', 'OOWWOOOO', 'OOWWWWOO', 'OOWWWWOO', 'OOWWOOOO', 'OOOOOOOO']
+    PAL = {'K': (34, 30, 38), 'W': (250, 246, 236), 'O': (242, 140, 40), 'D': (206, 108, 26)}
+    for yy, row in enumerate(ICON):
+        for xx, ch in enumerate(row):
+            d.rectangle([ox + xx * px, oy + yy * px, ox + (xx + 1) * px - 1, oy + (yy + 1) * px - 1], fill=PAL[ch] + (255,))
     x = ox + bs + int(size * .3); y = int((im.height - size * 1.15) / 2)
     d.text((x + 6, y + 6), word, font=f, fill=(20, 14, 10, 200), stroke_width=8, stroke_fill=(20, 14, 10, 200))
     d.text((x, y), word, font=f, fill=(255, 255, 255), stroke_width=8, stroke_fill=(28, 20, 14))

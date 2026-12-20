@@ -3,8 +3,9 @@
 #   setup.sh check             what is installed and what is missing (changes nothing)
 #   setup.sh install           installs what is missing: Blender, ffmpeg, Python packages (numpy, pillow,
 #                              faster-whisper), and the free pixel font Pixelify Sans (SIL Open Font License)
-#   setup.sh new 002-my-short  a new short in the workspace, ready to work in (it starts as a copy of the demo)
-#   setup.sh demo              builds the demo (First Trade) and renders a contact sheet of stills (proves it works)
+#   setup.sh new 002-my-short  a new, empty short in the workspace (script template, empty cast, world and shots)
+#   setup.sh demo              copies the demo (First Trade, with its voices) to 000-demo, builds it and renders a
+#                              contact sheet of one still per shot (proves it works)
 #   setup.sh doctor            check, then a one-frame test render of a blocky villager
 # Shared installs live in ~/.craftcast (Python venv, the font, the path to Blender).
 # Shorts live in $CRAFTCAST_HOME (default ~/craftcast-videos), one folder each.
@@ -98,10 +99,11 @@ install() {
 }
 
 new() {
-  NAME="$1"; [ -n "$NAME" ] || { echo "usage: setup.sh new 002-short-name"; exit 1; }
+  NAME="$1"; FROM="${2:-$SKILL/templates/project}"; [ -n "$NAME" ] || { echo "usage: setup.sh new 002-short-name"; exit 1; }
   D="$HOME_DIR/$NAME"; [ -e "$D" ] && { echo "$D already exists"; exit 1; }
   mkdir -p "$D"/{voice/raw,voice/orig,out}
-  cp -R "$SKILL/templates/project/." "$D/"
+  cp -R "$FROM/." "$D/"
+  sed -i '' "s/\"SLUG\"/\"$NAME\"/" "$D/project.json" 2>/dev/null || sed -i "s/\"SLUG\"/\"$NAME\"/" "$D/project.json"
   for f in "$SKILL"/scripts/*.py; do ln -sf "$f" "$D/$(basename $f)"; done
   for f in render.sh sheet.sh; do ln -sf "$SKILL/scripts/$f" "$D/$f"; done
   printf '#!/bin/bash\nexec "%s/bin/python" "$@"\n' "$VENV" > "$D/py"; chmod +x "$D/py"
@@ -111,11 +113,15 @@ new() {
 B=\$(cat ~/.craftcast/blender)
 export CRAFTCAST_ENGINE="$SKILL/blender"
 case "\$1" in
-  stills) shift; rm -f out/stills/t*.jpg; "\$B" -b scene.blend -P "\$CRAFTCAST_ENGINE/stills.py" -- out/stills "\$@" 2>&1 | grep -E "^still|Error|Trace"; bash sheet.sh out/stills;;
+  stills) shift   # each round goes to its own folder (out/stills/01, 02 ...); out/stills/latest points at the newest
+    i=1; while [ -e "out/stills/\$(printf %02d \$i)" ]; do i=\$((i+1)); done; R="out/stills/\$(printf %02d \$i)"; mkdir -p "\$R"
+    ln -sfn "\$(printf %02d \$i)" out/stills/latest
+    "\$B" -b scene.blend -P "\$CRAFTCAST_ENGINE/stills.py" -- "\$R" "\$@" 2>&1 | grep -E "^still|Error|Trace"; bash sheet.sh "\$R";;
+  tut) shift; "\$B" -b -P "\$CRAFTCAST_ENGINE/tut.py" -- "\$@" 2>&1 | grep -E "^wrote|Error|Trace"; bash sheet.sh "\$2" >/dev/null 2>&1; ls "\$PWD/\$2"/sheet-*.jpg 2>/dev/null;;
   shots) T=\$(python3 -c "import json;d=json.load(open('out/cuts.json'));c=d['cuts']+[d['frames']/d['fps']];print(' '.join(f'{(a+b)/2:.2f}' for a,b in zip(c,c[1:])))"); "\$0" stills \$T;;
   open) open -a "\$(dirname "\$(dirname "\$B")")" scene.blend 2>/dev/null || "\$B" scene.blend;;
   build.py) "\$B" -b -P "\$CRAFTCAST_ENGINE/build.py" 2>&1 | grep -vE "^Fra:|INFO|DEBUG|^\\\$";;
-  *) "\$B" -b -P "\$@" 2>&1 | grep -vE "^Fra:|INFO|DEBUG|^\\\$";;
+  *) F="\$1"; shift; [ -e "\$F" ] || F="\$CRAFTCAST_ENGINE/\$F"; "\$B" -b -P "\$F" "\$@" 2>&1 | grep -vE "^Fra:|INFO|DEBUG|^\\\$";;
 esac
 EOF
   chmod +x "$D/bl"
@@ -123,10 +129,10 @@ EOF
 }
 
 demo() {
-  D="$HOME_DIR/000-demo"; [ -e "$D" ] || new 000-demo >/dev/null
+  D="$HOME_DIR/000-demo"; [ -e "$D" ] || new 000-demo "$SKILL/examples/first-trade" >/dev/null
   cd "$D"; ./bl build.py | tail -2
   ./bl shots
-  echo "open $D/out/stills/sheet-01.jpg (one still per shot)"
+  echo "open $D/out/stills/latest/sheet-01.jpg (one still per shot)"
 }
 
 doctor() {
